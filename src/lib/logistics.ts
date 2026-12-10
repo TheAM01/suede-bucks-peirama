@@ -35,6 +35,8 @@ export async function listShipments(): Promise<{ rows: Row[]; error?: string }> 
       number: d.number ?? d._id,
       consignmentId: d.consignmentId,
       courier: d.courier ?? "",
+      // Insta's own status and the courier it booked with, e.g. "Out for delivery · TCS"
+      courierStatus: [d.instaStatusLabel, d.instaCourier].filter(Boolean).join(" · "),
       city: d.city ?? "",
       opsStatus: d.opsStatus,
       stage,

@@ -1,4 +1,4 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { NextResponse, after, type NextRequest } from "next/server";
 import { apiGuard } from "@/lib/guard";
 import { can, canRead } from "@/config/permissions";
 import { getResource } from "@/config/resources";
@@ -9,6 +9,7 @@ import { isAppOwned, listAppRows, createAppRow } from "@/lib/app-data";
 import { listAdjustments, createAdjustment } from "@/lib/stock-adjustments";
 import { listLoadSheets, createLoadSheet, type LoadSheetResource } from "@/lib/dispatch";
 import { attachOrderOps } from "@/lib/order-ops";
+import { syncInstaShipments } from "@/lib/insta-sync";
 import { listMovements } from "@/lib/inventory-ledger";
 import { createDoc, listDocs, listInbound } from "@/lib/inventory-docs";
 import { listShipments, reconcileLoadSheets, validateRemittance } from "@/lib/logistics";
@@ -68,6 +69,8 @@ export async function GET(
   // Writable only so rows can be ticked for the Shipments control panel —
   // its config turns off create / edit / delete.
   if (resource === "shipments") {
+    // Pull Insta's delivered / returned updates after responding (throttled to every 10 min).
+    after(() => syncInstaShipments());
     const { rows, error } = await listShipments();
     return NextResponse.json({ rows, source: "db", readOnly: viewOnly, error: error ?? null });
   }
@@ -100,6 +103,7 @@ export async function GET(
   // Orders carries a staff-editable operational status Shopify has no field
   // for (see src/lib/order-ops.ts) — merge it in on top of the live read.
   const rows = resource === "orders" ? await attachOrderOps(rawRows) : rawRows;
+  if (resource === "orders") after(() => syncInstaShipments());
   return NextResponse.json({
     rows,
     source: "shopify",
