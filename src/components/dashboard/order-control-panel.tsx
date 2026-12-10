@@ -216,8 +216,12 @@ export function OrderControlPanel({
 
     const needConfirm = results.filter((x) => x.res.needsConfirmation);
     const failed = results.filter((x) => x.res.error);
-    const undo = [...needConfirm, ...failed].map((x) => x.row.id);
+    // A failure that still moved the order (Insta refused the booking → Booking
+    // Failed) reports where it ended up; only failures that changed nothing roll back.
+    const undo = [...needConfirm, ...failed.filter((x) => !x.res.status)].map((x) => x.row.id);
     if (undo.length) rollback(undo);
+    const landed = results.filter((x) => x.res.status && x.res.status !== predictedStatus(action, x.row.opsStatus));
+    for (const x of landed) store.patchRows("orders", [x.row.id], () => ({ opsStatus: x.res.status }));
     const done = results.length - needConfirm.length - failed.length;
 
     if (needConfirm.length) {

@@ -115,6 +115,9 @@ export const ACTION_LABEL: Record<OrderAction, string> = {
   cancel: "Cancel",
 };
 
+/** Out-of-city courier aggregator with an API (src/lib/insta.ts): its tracking number is the consignment ID. */
+export const INSTA_COURIER = "Insta";
+
 /** The in-house Karachi courier — no API, so delivery is confirmed by hand (Mark fulfilled, or a second label scan). */
 export const MANUAL_COURIER = "Manual (Karachi)";
 
@@ -169,7 +172,7 @@ export function predictedStatus(action: OrderAction, from: unknown): string {
  * (src/config/consignment-schema.ts).
  */
 export const COURIERS = [
-  { value: "Insta", label: "Insta (out of city)", code: "INSTA" },
+  { value: INSTA_COURIER, label: "Insta (out of city) — booked with Insta", code: "INSTA" },
   { value: MANUAL_COURIER, label: "Manual courier (Karachi)", code: "MANKHI" },
 ] as const;
 
@@ -190,7 +193,7 @@ export function normalizeCourier(name: unknown): { courier?: string; error?: str
 
 /** Karachi deliveries go with the in-house manual courier; everything else books with Insta. */
 export function defaultCourierFor(city: unknown): string {
-  return /karachi|\bkhi\b/i.test(String(city ?? "")) ? MANUAL_COURIER : "Insta";
+  return /karachi|\bkhi\b/i.test(String(city ?? "")) ? MANUAL_COURIER : INSTA_COURIER;
 }
 
 /**

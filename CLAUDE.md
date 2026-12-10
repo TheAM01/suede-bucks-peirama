@@ -31,6 +31,13 @@ app-owned resources (registers, pos-staff, segments) read as empty instead of er
 connectivity is **not** env-configured: it's set up at runtime via the in-app Dashboard →
 Integrations page (OAuth client credentials), not env vars.
 
+Insta (InstaWorld courier, Merchant API v2 — spec in `openapi.yaml`) **is** env-configured:
+`INSTA_API_KEY` (a v2 `iw_...` key from the Insta portal → API Access; v1 "location keys" are
+rejected), optional `INSTA_LOCATION_ID` (only needed if the account has several pickup locations)
+and `INSTA_DEFAULT_ITEM_KG` (weight for variants with none in Shopify, default 0.5). Client:
+`src/lib/insta.ts`; Assign consignment links/books in `src/lib/insta-booking.ts`; status sync in
+`src/lib/insta-sync.ts`.
+
 ## Architecture
 
 ### Auth

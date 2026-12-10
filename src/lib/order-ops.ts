@@ -1,7 +1,7 @@
 import "server-only";
 import { getDb, isDbConfigured } from "./db";
 import type { Row } from "@/config/resource-types";
-import { ON_SHEET_STAGES } from "@/config/order-workflow";
+import { INSTA_COURIER, ON_SHEET_STAGES } from "@/config/order-workflow";
 import { detachFromLoadSheet, findSheetByReference } from "./dispatch";
 
 /**
@@ -67,8 +67,15 @@ export interface OrderOpsDoc {
   /** staff have edited the order since it last entered Exception */
   modified?: boolean;
   courier?: string;
+  /** for Insta orders, Insta's tracking number (src/lib/insta-booking.ts); otherwise generated from the Settings template */
   consignmentId?: string;
+  /** why Insta refused to book the order (it's in Booking Failed) */
   bookingError?: string;
+  /** Insta orders: the courier Insta booked with (e.g. TCS) and its latest status, kept current by src/lib/insta-sync.ts */
+  instaCourier?: string;
+  instaStatus?: string;
+  instaStatusLabel?: string;
+  instaUpdatedAt?: string;
   /** amount the courier collects on delivery — snapshot taken at Create Package */
   codAmount?: number;
   total?: number;
@@ -344,5 +351,36 @@ export async function findBySheet(
     return { docs };
   } catch {
     return { error: DB_DOWN };
+  }
+}
+
+/** Orders whose consignment is one of these Insta tracking numbers (the Insta status sync's lookup). */
+export async function findInstaParcels(
+  trackingNumbers: string[],
+): Promise<{ docs?: OrderOpsDoc[]; error?: string }> {
+  const c = await collection();
+  if ("error" in c) return { error: c.error };
+  try {
+    const docs = await c.col
+      .find({ courier: INSTA_COURIER, consignmentId: { $in: trackingNumbers } }, { projection: { history: 0 } })
+      .toArray();
+    return { docs };
+  } catch {
+    return { error: DB_DOWN };
+  }
+}
+
+/** Store Insta's latest status on an order without a workflow move (no history entry — it's tracking data). */
+export async function recordInstaStatus(
+  orderId: string,
+  fields: Pick<OrderOpsDoc, "instaStatus" | "instaStatusLabel" | "instaCourier" | "instaUpdatedAt">,
+): Promise<void> {
+  const c = await collection();
+  if ("error" in c) return;
+  try {
+    const set = Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined && v !== null));
+    await c.col.updateOne({ _id: orderId }, { $set: set });
+  } catch {
+    // best-effort: the next sync writes it again
   }
 }

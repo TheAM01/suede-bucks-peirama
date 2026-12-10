@@ -1,7 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { Check, Loader2, RotateCcw } from "@/components/icons";
+import { Check, Loader2, RefreshCw, RotateCcw } from "@/components/icons";
+import { useAccess } from "@/components/access-provider";
 import { useStore } from "@/lib/store";
 import { useToast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
@@ -24,10 +25,12 @@ type Notice = { tone: "success" | "error"; text: string } | null;
 export function ShipmentsView() {
   const store = useStore();
   const toast = useToast();
+  const access = useAccess();
 
   return (
     <ResourceView
       resourceKey="shipments"
+      toolbar={access.can("shipments", "manage") ? <InstaSyncButton /> : undefined}
       selectionBar={(ctx) => (
         <ShipmentsPanel
           ctx={ctx}
@@ -147,5 +150,49 @@ function ShipmentsPanel({ ctx, onDone }: { ctx: SelectionContext; onDone: (n: No
         </Dialog>
       ) : null}
     </>
+  );
+}
+
+/**
+ * Pull Insta's latest statuses now (it also runs by itself every 10 minutes
+ * when Orders / Shipments load — src/lib/insta-sync.ts). Delivered and
+ * returned parcels move tabs; every Insta parcel's Courier status updates.
+ */
+function InstaSyncButton() {
+  const store = useStore();
+  const toast = useToast();
+  const [busy, setBusy] = React.useState(false);
+
+  async function sync() {
+    setBusy(true);
+    try {
+      const res = await fetch("/api/insta/sync", { method: "POST" });
+      const body = (await res.json().catch(() => null)) as
+        | { error?: string; lastSeen?: number; lastMatched?: number; lastMoved?: number }
+        | null;
+      if (!res.ok || !body || body.error) {
+        toast.error("Insta sync failed", body?.error ?? `Server responded ${res.status}.`);
+        return;
+      }
+      const moved = body.lastMoved ?? 0;
+      toast.success(
+        `Synced with Insta — ${body.lastMatched ?? 0} of your parcels updated${
+          moved ? `, ${moved} moved to Delivered / Returned` : ""
+        }.`,
+      );
+      store.refresh("shipments");
+      store.refresh("orders");
+    } catch {
+      toast.error("Insta sync failed", "Couldn't reach the server.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Button variant="outline" onClick={sync} disabled={busy}>
+      {busy ? <Loader2 className="animate-spin" /> : <RefreshCw />}
+      Sync with Insta
+    </Button>
   );
 }

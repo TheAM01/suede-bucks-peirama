@@ -66,7 +66,8 @@ export default async function LabelsPage({
         orderId,
         number: brief.order.number,
         consignmentId,
-        courier: ops.doc?.courier,
+        // Insta parcels: the consignment ID is Insta's tracking number for the courier it booked (e.g. TCS).
+        courier: [ops.doc?.courier, ops.doc?.instaCourier].filter(Boolean).join(" · "),
         codAmount: ops.doc?.codAmount ?? 0,
         name: a ? `${a.firstName} ${a.lastName}`.trim() || brief.order.customer : brief.order.customer,
         phone: a?.phone,

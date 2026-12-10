@@ -1197,7 +1197,7 @@ export const RESOURCES: Record<string, ResourceConfig> = {
     icon: Navigation,
     subtitle: "Every consignment, from pickup to delivery",
     guide: "shipments",
-    searchKeys: ["number", "consignmentId", "courier", "city", "loadSheet"],
+    searchKeys: ["number", "consignmentId", "courier", "courierStatus", "city", "loadSheet"],
     rowHref: (r) => `/dashboard/orders/${r.id}`,
     // Ticked rows get the Shipments control panel (delivered / returned); nothing is edited directly.
     capabilities: { create: false, edit: false, delete: false, bulkMove: false },
@@ -1207,6 +1207,8 @@ export const RESOURCES: Record<string, ResourceConfig> = {
       { key: "courier", header: "Courier", type: "text" },
       { key: "city", header: "City", type: "muted" },
       { key: "stage", header: "Tracking", type: "status" },
+      // Insta parcels: Insta's own latest status, kept current by the Insta sync (src/lib/insta-sync.ts)
+      { key: "courierStatus", header: "Courier status", type: "muted" },
       { key: "daysInTransit", header: "Days out", type: "number", align: "right" },
       { key: "codAmount", header: "COD", type: "currency", align: "right" },
       { key: "loadSheet", header: "Load sheet", type: "mono" },

@@ -1,7 +1,10 @@
 import "server-only";
+import { assignInstaConsignment } from "./insta-booking";
+import { cancelShipment } from "./insta";
 import {
   ACTION_FROM,
   ACTION_LABEL,
+  INSTA_COURIER,
   MANUAL_COURIER,
   canRun,
   courierCode,
@@ -177,6 +180,37 @@ export async function runOrderAction(
       if (!picked.courier) return { error: picked.error };
       const courier = picked.courier;
 
+      // Insta: the consignment ID is Insta's tracking number — linked if the
+      // order was already booked with Insta, otherwise booked right now.
+      if (courier === INSTA_COURIER) {
+        const insta = await assignInstaConsignment(orderId, brief.order);
+        if (insta.error) return { error: `Insta: ${insta.error}` };
+        if (insta.rejected || !insta.shipment?.tracking_number) {
+          const reason = insta.rejected ?? "No tracking number was returned.";
+          const res = await move("booking_failed", { courier, city, bookingError: reason }, `Insta booking failed — ${reason}`);
+          return res.error ? res : { ...res, ok: false, error: `Insta couldn't book it — ${reason}` };
+        }
+        const s = insta.shipment;
+        const tracking = s.tracking_number!;
+        const via = s.courier?.name ? ` via ${s.courier.name}` : "";
+        return move(
+          "finalized",
+          {
+            courier,
+            consignmentId: tracking,
+            city,
+            ...(s.courier?.name ? { instaCourier: s.courier.name } : {}),
+            instaStatus: s.status?.code,
+            instaStatusLabel: s.status?.label,
+            instaUpdatedAt: s.updated_at,
+          },
+          insta.linked
+            ? `Linked to the existing Insta shipment ${tracking}${via}`
+            : `Booked with Insta — tracking ${tracking}${via}`,
+          ["bookingError"],
+        );
+      }
+
       const { consignmentTemplate } = await readAppSettings();
       const consignmentId = renderConsignmentId(consignmentTemplate, {
         city,
@@ -271,7 +305,8 @@ export async function runOrderAction(
 
     case "mark_fulfilled": {
       const done = await fulfillOrder(orderId, {
-        company: doc.courier ?? MANUAL_COURIER,
+        // Insta parcels go out with a real courier (e.g. TCS) — that's whose tracking number it is.
+        company: doc.instaCourier || doc.courier || MANUAL_COURIER,
         number: doc.consignmentId ?? "",
       });
       if (done.error) return { error: `Shopify didn't fulfil the order: ${done.error}` };
@@ -297,10 +332,24 @@ export async function runOrderAction(
         return move("finalized", {}, reason || "Pickup cancelled — back to Finalized", ["labelPrintedAt"]);
       }
       if (!reason) return { error: "A reason is required to cancel a finalized order." };
+      // An Insta parcel is cancelled at Insta first — only possible before pickup.
+      let instaNote = "";
+      if (doc.courier === INSTA_COURIER && doc.consignmentId) {
+        const cancelled = await cancelShipment(doc.consignmentId);
+        if (!cancelled.ok) {
+          if (cancelled.error.code === "shipment_not_cancellable") {
+            return { error: "Insta says this parcel has already been picked up, so it can't be cancelled — mark it returned when it comes back." };
+          }
+          if (cancelled.error.code !== "not_found") return { error: `Insta didn't cancel the shipment: ${cancelled.error.message}` };
+          instaNote = " — Insta had no such shipment";
+        } else {
+          instaNote = " — cancelled at Insta";
+        }
+      }
       return move(
         "canceled",
         { cancelReason: reason },
-        `Cancelled: ${reason}${doc.consignmentId ? ` (consignment ${doc.consignmentId} released)` : ""}`,
+        `Cancelled: ${reason}${doc.consignmentId ? ` (consignment ${doc.consignmentId} released${instaNote})` : ""}`,
         ["consignmentId"],
       );
     }
